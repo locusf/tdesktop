@@ -1,4 +1,22 @@
-# [Telegram Desktop][telegram_desktop] – Official Messenger
+# QuietChat - unofficial Telegram Desktop fork
+
+Based on [Telegram Desktop 7.5.4](https://github.com/telegramdesktop/tdesktop/releases/tag/v7.5.4).
+QuietChat accepts only the configured production Telegram account. For a
+native build, set `QUIETCHAT_OWNER_SHA256` in CMake to the lowercase SHA-256
+hex digest of the numeric Telegram user ID in decimal, without a newline.
+This is a client-side restriction, not access control on the download.
+
+Choose **Ignore locally** in a user's profile menu or edit numeric user IDs
+under **Settings > Privacy and Security > Locally ignored users**.
+
+Incoming messages from ignored users and direct replies to them are hidden
+when Telegram can identify the original sender. Your own messages and later
+replies to other participants stay visible. Remove an ID or choose **Stop
+ignoring locally** to restore the messages and replies.
+The list is stored locally for this account. It does not block or report
+anyone, delete messages, or change server-side unread counts.
+
+## Upstream Telegram Desktop
 
 This is the complete source code and the build instructions for the official [Telegram][telegram] messenger desktop client, based on the [Telegram API][telegram_api] and the [MTProto][telegram_proto] secure protocol.
 

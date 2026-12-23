@@ -412,6 +412,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_start_msgs" = "Start Messaging";
 
 "lng_intro_next" = "Next";
+"lng_quietchat_owner_only" = "This QuietChat build is restricted to its owner's Telegram account.";
 "lng_intro_finish" = "Sign Up";
 "lng_intro_submit" = "Submit";
 
@@ -1362,6 +1363,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_tooltip_psa_default" = "This message provides you with a public service announcement.";
 
 "lng_settings_blocked_users" = "Blocked users";
+"lng_local_ignore_title" = "Locally ignored users";
+"lng_local_ignore_ids" = "User IDs";
+"lng_local_ignore_about" = "Hide incoming messages from these users and direct replies to them. Their message notifications are silenced for this account on this device only. This does not block anyone. Separate numeric user IDs with spaces, commas or new lines. Remove an ID to show messages and replies again.";
+"lng_local_ignore_invalid" = "Enter positive numeric user IDs only, excluding your own ID.";
+"lng_local_ignore_add" = "Ignore locally";
+"lng_local_ignore_remove" = "Stop ignoring locally";
+"lng_local_ignore_preview" = "Message hidden locally";
 "lng_settings_no_blocked_users" = "None";
 "lng_settings_show_sessions" = "Active sessions";
 "lng_settings_export_data" = "Export Telegram data";

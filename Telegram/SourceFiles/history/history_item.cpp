@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_group_call.h" // Data::GroupCall::id().
 #include "data/data_histories.h"
 #include "data/data_history_messages.h"
+#include "data/data_local_ignore.h"
 #include "data/data_message_reactions.h"
 #include "data/data_photo.h"
 #include "data/data_poll.h" // PollData::publicVotes.
@@ -1116,11 +1117,15 @@ auto HistoryItem::GetServiceDependentData() const
 
 void HistoryItem::dependencyItemRemoved(not_null<HistoryItem*> dependency) {
 	if (const auto reply = Get<HistoryMessageReply>()) {
+		const auto wasIgnored = isLocallyIgnored();
 		const auto documentId = reply->replyToDocumentId;
 		reply->itemRemoved(this, dependency);
 		if (documentId != reply->replyToDocumentId
 			&& generateLocalEntitiesByReply()) {
 			_history->owner().requestItemTextRefresh(this);
+		}
+		if (wasIgnored != isLocallyIgnored()) {
+			refreshLocalIgnore();
 		}
 	} else {
 		clearDependencyMessage();
@@ -1142,6 +1147,7 @@ void HistoryItem::dependencyStoryRemoved(
 
 void HistoryItem::updateDependencyItem() {
 	if (const auto reply = Get<HistoryMessageReply>()) {
+		const auto wasIgnored = isLocallyIgnored();
 		const auto documentId = reply->replyToDocumentId;
 		const auto webpageId = reply->replyToWebPageId;
 		reply->updateData(this, true);
@@ -1149,6 +1155,9 @@ void HistoryItem::updateDependencyItem() {
 			|| (webpageId != reply->replyToWebPageId);
 		if (mediaIdChanged && generateLocalEntitiesByReply()) {
 			_history->owner().requestItemTextRefresh(this);
+		}
+		if (wasIgnored != isLocallyIgnored()) {
+			refreshLocalIgnore();
 		}
 	} else if (GetServiceDependentData()) {
 		updateServiceDependent(true);
@@ -2351,8 +2360,45 @@ bool HistoryItem::canLookupMessageAuthor() const {
 		&& _from->isChannel();
 }
 
+Data::LocalIgnoreTargets HistoryItem::localIgnoreTargets() const {
+	if (!isRegular() || out() || isService() || isSponsored()) {
+		return {};
+	}
+	auto result = Data::LocalIgnoreTargets{ .sender = _from->id };
+	const auto reply = Get<HistoryMessageReply>();
+	if (!reply || reply->storyId()) {
+		return result;
+	}
+	// A forum post can reference its topic root without replying to it.
+	if (reply->topicPost()
+		&& reply->messageId() == reply->topMessageId()
+		&& !reply->manualQuote()
+		&& !reply->external()) {
+		return result;
+	}
+	if (const auto target = reply->resolvedMessage.get()) {
+		if (!target->out() && !target->isService()) {
+			result.replyTo = target->from()->id;
+		}
+	} else {
+		result.replyTo = reply->fields().externalSenderId;
+	}
+	return result;
+}
+
+bool HistoryItem::isLocallyIgnored() const {
+	const auto &users = _history->owner().locallyIgnoredUsers();
+	return !users.empty() && localIgnoreTargets().matches(users);
+}
+
+void HistoryItem::refreshLocalIgnore() {
+	invalidateChatListEntry();
+	_history->owner().requestItemViewRefresh(this);
+}
+
 bool HistoryItem::skipNotification() const {
-	if (isSilent() && (_flags & MessageFlag::IsContactSignUp)) {
+	if (isLocallyIgnored()
+		|| (isSilent() && (_flags & MessageFlag::IsContactSignUp))) {
 		return true;
 	} else if (const auto forwarded = Get<HistoryMessageForwarded>()) {
 		if (forwarded->imported) {
@@ -3623,6 +3669,7 @@ bool HistoryItem::canDeleteForEveryone(TimeId now) const {
 bool HistoryItem::canBeSelected() const {
 	return (isRegular() || isEphemeral())
 		&& !isService()
+		&& !isLocallyIgnored()
 		&& !IsAnchoredEphemeral(this);
 }
 
@@ -5029,6 +5076,9 @@ const HiddenSenderInfo *HistoryItem::savedFromHiddenSenderInfo() const {
 
 TextWithEntities HistoryItem::notificationText(
 		NotificationTextOptions options) const {
+	if (isLocallyIgnored()) {
+		return tr::lng_local_ignore_preview(tr::now, tr::italic);
+	}
 	auto result = [&] {
 		const auto unavailable = computeUnavailableReason();
 		if (!unavailable.isEmpty()) {
@@ -5064,7 +5114,9 @@ TextWithEntities HistoryItem::notificationText(
 }
 
 ItemPreview HistoryItem::toPreview(ToPreviewOptions options) const {
-	if (isService()) {
+	if (isLocallyIgnored()) {
+		return { .text = tr::lng_local_ignore_preview(tr::now, tr::italic) };
+	} else if (isService()) {
 		const_cast<HistoryItem*>(this)->resolveDependent();
 
 		// Don't show small media for service messages (chat photo changed).

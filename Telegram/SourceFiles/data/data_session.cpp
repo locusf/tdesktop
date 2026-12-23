@@ -49,6 +49,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_game.h"
 #include "data/data_group_call.h"
 #include "data/data_histories.h"
+#include "data/data_local_ignore.h"
 #include "data/data_media_rotation.h"
 #include "data/data_message_reactions.h"
 #include "data/data_peer_values.h"
@@ -127,6 +128,7 @@ namespace {
 }
 
 
+constexpr auto kLocalIgnorePref = "local-ignore-users";
 constexpr auto kNextForUpgradeGiftTimeout = 5 * crl::time(1000);
 constexpr auto kMaxServiceNotificationMessageSize = 4096;
 constexpr auto kUnloadHeavyPartsPages = 2;
@@ -384,6 +386,12 @@ Session::Session(not_null<Main::Session*> session)
 , _chatbots(std::make_unique<Chatbots>(this))
 , _businessInfo(std::make_unique<BusinessInfo>(this))
 , _shortcutMessages(std::make_unique<ShortcutMessages>(this)) {
+	if (auto ids = ParseLocalIgnoreList(
+			session->local().readPref<QString>(kLocalIgnorePref))) {
+		_locallyIgnoredUsers = std::move(*ids);
+	} else {
+		LOG(("App Error: Invalid local ignore list."));
+	}
 	_cache->open(_session->local().cacheKey());
 	_bigFileCache->open(_session->local().cacheBigFileKey());
 
@@ -506,6 +514,34 @@ Session::Session(not_null<Main::Session*> session)
 			}
 		}
 	}, _lifetime);
+}
+
+void Session::setLocallyIgnoredUsers(base::flat_set<UserId> users) {
+	if (_locallyIgnoredUsers == users) {
+		return;
+	}
+	const auto previous = std::exchange(
+		_locallyIgnoredUsers,
+		std::move(users));
+	session().local().writePref<QString>(
+		kLocalIgnorePref,
+		FormatLocalIgnoreList(_locallyIgnoredUsers));
+
+	auto affected = std::vector<FullMsgId>();
+	for (const auto &[peer, messages] : _messages) {
+		for (const auto &[id, item] : messages) {
+			const auto targets = item->localIgnoreTargets();
+			if (targets.matches(previous)
+				!= targets.matches(_locallyIgnoredUsers)) {
+				affected.push_back(item->fullId());
+			}
+		}
+	}
+	for (const auto id : affected) {
+		if (const auto item = message(id)) {
+			item->refreshLocalIgnore();
+		}
+	}
 }
 
 void Session::subscribeForTopicRepliesLists() {

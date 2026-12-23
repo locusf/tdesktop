@@ -272,6 +272,11 @@ public:
 	[[nodiscard]] Storage::Cache::Database &cache();
 	[[nodiscard]] Storage::Cache::Database &cacheBigFile();
 
+	[[nodiscard]] const base::flat_set<UserId> &locallyIgnoredUsers() const {
+		return _locallyIgnoredUsers;
+	}
+	void setLocallyIgnoredUsers(base::flat_set<UserId> users);
+
 	[[nodiscard]] not_null<PeerData*> peer(PeerId id);
 	[[nodiscard]] not_null<PeerData*> peer(UserId id) = delete;
 	[[nodiscard]] not_null<UserData*> user(UserId id);
@@ -1212,6 +1217,7 @@ private:
 		const MTPVector<MTPMessageEntity> &entities);
 
 	const not_null<Main::Session*> _session;
+	base::flat_set<UserId> _locallyIgnoredUsers;
 
 	Storage::DatabasePointer _cache;
 	Storage::DatabasePointer _bigFileCache;

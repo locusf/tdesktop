@@ -16,7 +16,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_chat_filters.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "intro/intro_signup.h"
 #include "intro/intro_widget.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
@@ -26,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "main/quietchat_owner.h"
 #include "mainwindow.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
@@ -167,17 +167,8 @@ void Step::finish(const MTPauth_Authorization &auth, QImage &&photo) {
 			return;
 		}
 		finish(data.vuser(), std::move(photo));
-	}, [&](const MTPDauth_authorizationSignUpRequired &data) {
-		if (const auto terms = data.vterms_of_service()) {
-			terms->match([&](const MTPDhelp_termsOfService &data) {
-				getData()->termsLock = Window::TermsLock::FromMTP(
-					nullptr,
-					data);
-			});
-		} else {
-			getData()->termsLock = Window::TermsLock();
-		}
-		goReplace<SignupWidget>(Animate::Forward);
+	}, [&](const MTPDauth_authorizationSignUpRequired &) {
+		showError(tr::lng_quietchat_owner_only());
 	});
 }
 
@@ -189,6 +180,14 @@ void Step::finish(const MTPUser &user, QImage &&photo) {
 		// We could've reset intro and MTP, but this really should not happen.
 		Ui::show(Ui::MakeInformBox(
 			"Internal error: bad user.is_self() after sign in."));
+		return;
+	}
+
+	if (!Main::IsQuietChatOwner(
+			user.c_user().vid().v,
+			_account->mtp().isTestMode())) {
+		showError(tr::lng_quietchat_owner_only());
+		_account->logOut();
 		return;
 	}
 

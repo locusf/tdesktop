@@ -862,7 +862,9 @@ void System::showGrouped() {
 
 	if (const auto session = findSession(_lastHistorySessionId)) {
 		const auto lastItem = session->data().message(_lastHistoryItemId);
-		if (lastItem && allowsNotifications(session)) {
+		if (lastItem
+			&& !lastItem->isLocallyIgnored()
+			&& allowsNotifications(session)) {
 			_waitForAllGroupedTimer.cancel();
 			const auto thread = lastItem->maybeNotificationThread();
 			// A summary of several forwards may span threads, so skip it.
@@ -914,7 +916,17 @@ void System::showNext() {
 		}
 		while (!i->second.empty() && i->second.begin()->first <= ms) {
 			const auto thread = i->first;
-			const auto from = i->second.begin()->second.notifyBy;
+			const auto &alert = i->second.begin()->second;
+			if (alert.key.type == Data::ItemNotificationType::Message) {
+				const auto item = thread->owner().message(
+					thread->peer()->id,
+					alert.key.messageId);
+				if (item && item->isLocallyIgnored()) {
+					i->second.erase(i->second.begin());
+					continue;
+				}
+			}
+			const auto from = alert.notifyBy;
 			if (const auto soundId = MaybeSoundFor(thread, from)) {
 				alertThread = thread;
 				alertSoundId = soundId;
@@ -991,7 +1003,12 @@ void System::showNext() {
 				continue;
 			}
 			auto current = thread->currentNotification();
-			if (current && current->item->id != i->second.key.messageId) {
+			const auto ignored = [&] {
+				return current->type == Data::ItemNotificationType::Message
+					&& current->item->isLocallyIgnored();
+			};
+			if (current
+				&& (current->item->id != i->second.key.messageId || ignored())) {
 				auto j = _whenMaps.find(thread);
 				if (j == _whenMaps.end()) {
 					thread->clearNotifications();
@@ -1000,7 +1017,7 @@ void System::showNext() {
 				}
 				do {
 					auto k = j->second.find(*current);
-					if (k != j->second.cend()) {
+					if (k != j->second.cend() && !ignored()) {
 						i->second.key = k->first;
 						i->second.when = k->second;
 						break;
@@ -1083,6 +1100,7 @@ void System::showNext() {
 					= (nextNotify->type
 						== Data::ItemNotificationType::Message);
 				const auto canNextBeGrouped = nextMessageNotification
+					&& !nextNotify->item->isLocallyIgnored()
 					&& ((isForwarded
 						&& nextNotify->item->Has<HistoryMessageForwarded>())
 						|| (isAlbum && nextNotify->item->groupId()));

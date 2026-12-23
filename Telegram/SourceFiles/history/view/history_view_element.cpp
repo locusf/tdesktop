@@ -1655,7 +1655,7 @@ bool Element::isHiddenByGroup() const {
 }
 
 bool Element::isHidden() const {
-	return isHiddenByGroup();
+	return isHiddenByGroup() || data()->isLocallyIgnored();
 }
 
 void Element::overrideMedia(std::unique_ptr<Media> media) {

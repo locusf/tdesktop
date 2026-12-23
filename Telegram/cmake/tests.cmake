@@ -4,6 +4,16 @@
 # For license and copyright information please follow this link:
 # https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
+add_executable(test_local_ignore)
+init_target(test_local_ignore "(tests)")
+nice_target_sources(test_local_ignore ${src_loc}
+PRIVATE
+    tests/test_local_ignore.cpp
+)
+target_link_libraries(test_local_ignore PRIVATE tdesktop::td_scheme)
+string(SHA256 test_owner_hash "5000000001")
+target_compile_definitions(test_local_ignore PRIVATE QUIETCHAT_OWNER_SHA256="${test_owner_hash}")
+
 add_executable(test_stories_content)
 init_target(test_stories_content "(tests)")
 

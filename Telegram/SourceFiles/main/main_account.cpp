@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
+#include "main/quietchat_owner.h"
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
 #include "mtproto/mtproto_config.h"
@@ -125,11 +126,9 @@ void Account::watchSessionChanges() {
 
 uint64 Account::willHaveSessionUniqueId(MTP::Config *config) const {
 	// See also Session::uniqueId.
-	if (!_sessionUserId) {
-		return 0;
-	}
-	return _sessionUserId.bare
-		| (config && config->isTestMode() ? 0x0100'0000'0000'0000ULL : 0ULL);
+	return IsQuietChatOwner(
+		_sessionUserId.bare,
+		config && config->isTestMode()) ? _sessionUserId.bare : 0;
 }
 
 void Account::createSession(
@@ -431,6 +430,13 @@ void Account::setMtpAuthorization(const QByteArray &serialized) {
 
 void Account::startMtp(std::unique_ptr<MTP::Config> config) {
 	Expects(!_mtp);
+
+	if (_sessionUserId && !willHaveSessionUniqueId(config.get())) {
+		LOG(("QuietChat: refusing to restore a different account."));
+		destroySession(DestroyReason::Quitting);
+		_mtpFields.keys.clear();
+		_mtpKeysToDestroy.clear();
+	}
 
 	auto fields = base::take(_mtpFields);
 	fields.config = std::move(config);

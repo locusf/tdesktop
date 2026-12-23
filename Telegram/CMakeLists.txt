@@ -886,6 +886,7 @@ PRIVATE
     data/data_history_messages.cpp
     data/data_history_messages.h
     data/data_lastseen_status.h
+    data/data_local_ignore.h
     data/data_location.cpp
     data/data_location.h
     data/data_media_preload.cpp
@@ -1766,6 +1767,7 @@ PRIVATE
     layout/layout_item_base.h
     main/main_account.cpp
     main/main_account.h
+    main/quietchat_owner.h
     main/main_app_config.cpp
     main/main_app_config.h
     main/main_app_config_values.cpp
@@ -3251,8 +3253,14 @@ source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/Telegram PREFIX Resources FILES ${
 
 target_include_directories(Telegram PRIVATE ${src_loc})
 
+string(LENGTH "${QUIETCHAT_OWNER_SHA256}" quietchat_owner_length)
+if (NOT quietchat_owner_length EQUAL 64 OR NOT "${QUIETCHAT_OWNER_SHA256}" MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR "QuietChat requires QUIETCHAT_OWNER_SHA256 for the permitted Telegram account.")
+endif()
+
 target_compile_definitions(Telegram
 PRIVATE
+    QUIETCHAT_OWNER_SHA256="${QUIETCHAT_OWNER_SHA256}"
     TDESKTOP_API_ID=${TDESKTOP_API_ID}
     TDESKTOP_API_HASH=${TDESKTOP_API_HASH}
     G_LOG_DOMAIN="Telegram"

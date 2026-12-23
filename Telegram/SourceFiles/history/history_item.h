@@ -53,6 +53,7 @@ struct MessagePosition;
 struct RecentReaction;
 struct MessageReactionsTopPaid;
 struct ReactionId;
+struct LocalIgnoreTargets;
 class Media;
 struct MessageReaction;
 class MessageReactions;
@@ -211,6 +212,9 @@ public:
 	[[nodiscard]] TimeId scheduleRepeatPeriod() const;
 	[[nodiscard]] bool isSponsored() const;
 	[[nodiscard]] bool canLookupMessageAuthor() const;
+	[[nodiscard]] Data::LocalIgnoreTargets localIgnoreTargets() const;
+	[[nodiscard]] bool isLocallyIgnored() const;
+	void refreshLocalIgnore();
 	[[nodiscard]] bool skipNotification() const;
 	[[nodiscard]] bool isUserpicSuggestion() const;
 	[[nodiscard]] bool isSavedMusicItem() const;

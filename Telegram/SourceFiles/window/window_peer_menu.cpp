@@ -968,6 +968,20 @@ void Filler::addBlockUser() {
 		|| user->isVerifyCodes()) {
 		return;
 	}
+	const auto id = peerToUser(user->id);
+	const auto ignored = user->owner().locallyIgnoredUsers().contains(id);
+	_addAction(ignored
+		? tr::lng_local_ignore_remove(tr::now)
+		: tr::lng_local_ignore_add(tr::now), [=] {
+		auto users = user->owner().locallyIgnoredUsers();
+		if (ignored) {
+			users.remove(id);
+		} else {
+			users.emplace(id);
+		}
+		user->owner().setLocallyIgnoredUsers(std::move(users));
+	}, ignored ? &st::menuIconUserShow : &st::menuIconUserHide);
+
 	const auto window = _controller;
 	const auto restartBot = _restartBot;
 	const auto bound = user->isBlocked();

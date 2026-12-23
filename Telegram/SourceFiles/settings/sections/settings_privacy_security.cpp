@@ -29,6 +29,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/components/top_peers.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
+#include "data/data_local_ignore.h"
 #include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "history/view/media/history_view_media_common.h"
@@ -356,6 +357,39 @@ object_ptr<Ui::BoxContent> EditCloudPasswordBox(
 	}, box->lifetime());
 
 	return result;
+}
+
+void LocalIgnoreBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<::Main::Session*> session) {
+	box->setTitle(tr::lng_local_ignore_title());
+	const auto text = Data::FormatLocalIgnoreList(
+		session->data().locallyIgnoredUsers());
+	const auto field = box->addRow(
+		object_ptr<Ui::InputField>(
+			box,
+			st::defaultInputField,
+			Ui::InputField::Mode::MultiLine,
+			tr::lng_local_ignore_ids(),
+			TextWithTags{ text }),
+		st::boxRowPadding + QMargins(0, 0, 0, st::settingsPrivacySkip));
+	field->setInputMethodHints(
+		Qt::ImhFormattedNumbersOnly | Qt::ImhNoPredictiveText);
+	Ui::AddDividerText(box->verticalLayout(), tr::lng_local_ignore_about());
+	box->setFocusCallback([=] { field->setFocusFast(); });
+	box->addButton(tr::lng_settings_save(), [=] {
+		auto ids = Data::ParseLocalIgnoreList(
+			field->getLastText(),
+			session->userId());
+		if (!ids) {
+			field->showError();
+			box->showToast(tr::lng_local_ignore_invalid(tr::now));
+			return;
+		}
+		session->data().setLocallyIgnoredUsers(std::move(*ids));
+		box->closeBox();
+	});
+	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 }
 
 void OpenFileConfirmationsBox(not_null<Ui::GenericBox*> box) {
@@ -744,6 +778,16 @@ void BuildSecuritySection(
 			session->api().blockedPeers().reload();
 		}, builder.container()->lifetime());
 	}
+
+	builder.addButton({
+		.id = u"security/local_ignore"_q,
+		.title = tr::lng_local_ignore_title(),
+		.icon = { &st::menuIconUserHide },
+		.onClick = [=] {
+			controller->show(Box(LocalIgnoreBox, session));
+		},
+		.keywords = { u"ignore"_q, u"hide"_q, u"user id"_q },
+	});
 
 	auto websitesCount = session->api().websites().totalValue();
 	auto websitesShown = rpl::duplicate(websitesCount) | rpl::map(
