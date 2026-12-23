@@ -895,8 +895,8 @@ void ForumTopic::setMuted(bool muted) {
 	if (this->muted() == muted) {
 		return;
 	}
-	const auto state = chatListBadgesState();
-	const auto notify = state.unread || state.reaction;
+	const auto state = chatListUnreadState();
+	const auto notify = state.chats || state.reactions;
 	const auto notifier = unreadStateChangeNotifier(notify);
 	Thread::setMuted(muted);
 	session().changes().topicUpdated(this, UpdateFlag::Notifications);
@@ -914,12 +914,13 @@ Dialogs::UnreadState ForumTopic::chatListUnreadState() const {
 
 Dialogs::BadgesState ForumTopic::chatListBadgesState() const {
 	auto result = Dialogs::BadgesForUnread(
-		chatListUnreadState(),
+		history()->visibleBadgeState(this, chatListUnreadState()),
 		Dialogs::CountInBadge::Messages,
 		Dialogs::IncludeInBadge::All);
 	if (!result.unread && _replies->inboxReadTillId() < 2) {
 		result.unread = (bot() || (channel() && channel()->amIn()))
-			&& (_lastKnownServerMessageId > history()->inboxReadTillId());
+			&& (_lastKnownServerMessageId > history()->inboxReadTillId())
+			&& (!chatListMessage() || !chatListMessage()->isLocallyIgnored());
 		result.unreadMuted = muted();
 	}
 	return result;

@@ -900,12 +900,13 @@ Dialogs::BadgesState SavedSublist::chatListBadgesState() const {
 		return {};
 	}
 	auto result = Dialogs::BadgesForUnread(
-		chatListUnreadState(),
+		_parent->owningHistory()->visibleBadgeState(this, chatListUnreadState()),
 		Dialogs::CountInBadge::Messages,
 		Dialogs::IncludeInBadge::All);
 	if (!result.unread && inboxReadTillId() < 2) {
 		result.unread = (_lastKnownServerMessageId
-			> _parent->owningHistory()->inboxReadTillId());
+			> _parent->owningHistory()->inboxReadTillId())
+			&& (!chatListMessage() || !chatListMessage()->isLocallyIgnored());
 		result.unreadMuted = muted();
 	}
 	if (_parent->owningHistory()->muted()) {

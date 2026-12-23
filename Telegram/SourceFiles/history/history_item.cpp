@@ -2392,6 +2392,7 @@ bool HistoryItem::isLocallyIgnored() const {
 }
 
 void HistoryItem::refreshLocalIgnore() {
+	_history->refreshLocalIgnoreBadge(this);
 	invalidateChatListEntry();
 	_history->owner().requestItemViewRefresh(this);
 }

@@ -425,6 +425,10 @@ public:
 	bool shouldBeInChatList() const override;
 	Dialogs::UnreadState chatListUnreadState() const override;
 	Dialogs::BadgesState chatListBadgesState() const override;
+	[[nodiscard]] Dialogs::UnreadState visibleBadgeState(
+		not_null<const Data::Thread*> thread,
+		Dialogs::UnreadState state) const;
+	void refreshLocalIgnoreBadge(not_null<HistoryItem*> item);
 	HistoryItem *chatListMessage() const override;
 	bool chatListMessageKnown() const override;
 	[[nodiscard]] HistoryItem *chatListPreviewMessage() const;
@@ -711,6 +715,7 @@ private:
 	std::optional<HistoryItem*> _lastMessage;
 	std::optional<HistoryItem*> _lastServerMessage;
 	base::flat_set<not_null<HistoryItem*>> _clientSideMessages;
+	base::flat_set<not_null<HistoryItem*>> _locallyIgnoredItems;
 	std::unordered_set<std::unique_ptr<HistoryItem>> _items;
 
 	std::unique_ptr<Data::HistoryMessages> _messages;

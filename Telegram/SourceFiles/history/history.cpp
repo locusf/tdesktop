@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum_topic.h"
 #include "data/data_histories.h"
 #include "data/data_history_messages.h"
+#include "data/data_local_ignore.h"
 #include "data/data_media_types.h"
 #include "data/data_photo.h"
 #include "data/data_poll.h"
@@ -272,6 +273,7 @@ void History::checkChatListMessageRemoved(not_null<HistoryItem*> item) {
 }
 
 void History::itemVanished(not_null<HistoryItem*> item) {
+	_locallyIgnoredItems.remove(item);
 	if (const auto thread = item->maybeNotificationThread()) {
 		thread->removeNotification(item);
 	}
@@ -714,6 +716,9 @@ not_null<HistoryItem*> History::insertItem(
 
 	const auto result = i->get();
 	owner().registerMessage(result);
+	if (result->isLocallyIgnored()) {
+		refreshLocalIgnoreBadge(result);
+	}
 
 	Ensures(ok);
 	return result;
@@ -2463,10 +2468,9 @@ void History::setMuted(bool muted) {
 	if (this->muted() == muted) {
 		return;
 	} else {
-		const auto state = useMyUnreadInParent()
-			? computeBadgesState()
-			: Dialogs::BadgesState();
-		const auto notify = (state.unread || state.reaction || state.poll);
+		const auto state = computeUnreadState();
+		const auto notify = useMyUnreadInParent()
+			&& (state.chats || state.marks || state.reactions || state.polls);
 		const auto notifier = unreadStateChangeNotifier(notify);
 		Thread::setMuted(muted);
 	}
@@ -2847,13 +2851,96 @@ Dialogs::UnreadState History::chatListUnreadState() const {
 	return computeUnreadState();
 }
 
+void History::refreshLocalIgnoreBadge(not_null<HistoryItem*> item) {
+	if (!item->isEmpty() && item->isLocallyIgnored()) {
+		_locallyIgnoredItems.emplace(item);
+	} else {
+		_locallyIgnoredItems.remove(item);
+	}
+	updateChatListEntryPostponed();
+	if (const auto topic = item->topic()) {
+		topic->updateChatListEntryPostponed();
+	} else if (const auto sublist = peer->monoforumSublistFor(
+			item->sublistPeerId())) {
+		sublist->updateChatListEntryPostponed();
+	}
+	if (isLinkedCommunityMember()) {
+		_communityInfo->oneUnreadStateChanged();
+	}
+}
+
+Dialogs::UnreadState History::visibleBadgeState(
+		not_null<const Data::Thread*> thread,
+		Dialogs::UnreadState state) const {
+	if (_locallyIgnoredItems.empty() || (!state.messages && !state.mentions)) {
+		return state;
+	}
+	// Forum parents count unread topics, not individual messages.
+	auto hidden = base::flat_map<
+		const Data::Thread*,
+		Data::LocalIgnoreCounts>();
+	const auto forum = peer->forum();
+	const auto monoforum = peer->monoforum();
+	for (const auto item : _locallyIgnoredItems) {
+		const Data::Thread *target = this;
+		if (forum) {
+			target = item->topic();
+		} else if (monoforum) {
+			target = peer->monoforumSublistFor(item->sublistPeerId());
+		}
+		if (!target
+			|| (thread != this && target != thread)
+			|| (target != thread && !target->inChatList())) {
+			continue;
+		}
+		const auto unread = state.messages && target->isServerSideUnread(item);
+		const auto mentions = target->unreadMentions();
+		const auto mention = state.mentions && item->isUnreadMention()
+			&& (mentions.loadedCount() < mentions.count()
+				|| target->unreadMentionsIds().contains(item->id));
+		if (unread || mention) {
+			hidden[target].add(unread, mention);
+		}
+	}
+	for (const auto &[target, counts] : hidden) {
+		const auto raw = (target == thread)
+			? state
+			: target->chatListUnreadState();
+		const auto visible = counts.visibleMessages(raw.messages);
+		const auto removed = std::min(state.messages, raw.messages - visible);
+		state.messages -= removed;
+		if (target->muted()) {
+			state.messagesMuted = std::max(0, state.messagesMuted - removed);
+		}
+		if (raw.messages && !visible && state.chats) {
+			--state.chats;
+			if (target->muted() && state.chatsMuted) {
+				--state.chatsMuted;
+			}
+		}
+		if (raw.mentions && state.mentions
+			&& !counts.hasVisibleMention(target->unreadMentions().count())) {
+			--state.mentions;
+		}
+	}
+	return state;
+}
+
 Dialogs::BadgesState History::chatListBadgesState() const {
 	const auto channel = peer->asChannel();
 	if (channel && channel->isCommunity()) {
 		if (const auto info = channel->communityInfo()) {
 			auto state = Dialogs::UnreadState();
 			for (const auto &history : info->histories()) {
-				state += history->chatListUnreadState();
+				if (const auto forum = history->peer->forum()) {
+					state += AdjustedForumUnreadState(history->visibleBadgeState(
+						history,
+						forum->topicsList()->unreadState()));
+				} else {
+					state += history->visibleBadgeState(
+						history,
+						history->chatListUnreadState());
+				}
 			}
 			return Dialogs::BadgesForUnread(
 				state,
@@ -2864,13 +2951,15 @@ Dialogs::BadgesState History::chatListBadgesState() const {
 	} else if (const auto forum = peer->forum()) {
 		return adjustBadgesStateByFolder(
 			Dialogs::BadgesForUnread(
-				forum->topicsList()->unreadState(),
+				visibleBadgeState(this, forum->topicsList()->unreadState()),
 				Dialogs::CountInBadge::Chats,
 				Dialogs::IncludeInBadge::UnmutedOrAll));
 	} else if (const auto monoforum = peer->monoforum()) {
 		return adjustBadgesStateByFolder(
 			Dialogs::BadgesForUnread(
-				withMyMuted(monoforum->chatsList()->unreadState()),
+				withMyMuted(visibleBadgeState(
+					this,
+					monoforum->chatsList()->unreadState())),
 				Dialogs::CountInBadge::Chats,
 				Dialogs::IncludeInBadge::All));
 	}
@@ -2880,7 +2969,7 @@ Dialogs::BadgesState History::chatListBadgesState() const {
 Dialogs::BadgesState History::computeBadgesState() const {
 	return adjustBadgesStateByFolder(
 		Dialogs::BadgesForUnread(
-			computeUnreadState(),
+			visibleBadgeState(this, computeUnreadState()),
 			Dialogs::CountInBadge::Messages,
 			Dialogs::IncludeInBadge::All));
 }

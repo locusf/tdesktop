@@ -16,6 +16,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Data {
 
+struct LocalIgnoreCounts {
+	int messages = 0;
+	int mentions = 0;
+
+	void add(bool unread, bool mention) {
+		messages += unread;
+		mentions += mention;
+	}
+
+	[[nodiscard]] int visibleMessages(int total) const {
+		return std::max(0, total - messages);
+	}
+	[[nodiscard]] bool hasVisibleMention(int total) const {
+		return total > mentions;
+	}
+};
+
 struct LocalIgnoreTargets {
 	PeerId sender = 0;
 	PeerId replyTo = 0;

@@ -19,6 +19,21 @@ int main() {
 		std::fprintf(stderr, "Incorrect QuietChat account authorization.\n");
 		return 1;
 	}
+	auto hidden = Data::LocalIgnoreCounts();
+	hidden.add(true, true);
+	hidden.add(true, false);
+	if (hidden.visibleMessages(3) != 1
+		|| hidden.visibleMessages(1) != 0
+		|| hidden.hasVisibleMention(1)
+		|| !hidden.hasVisibleMention(2)) {
+		std::fprintf(stderr, "Incorrect mixed chat badges.\n");
+		return 1;
+	}
+	hidden.add(false, true);
+	if (hidden.visibleMessages(3) != 1 || hidden.hasVisibleMention(2)) {
+		std::fprintf(stderr, "Mention state must be independent of reads.\n");
+		return 1;
+	}
 	const auto users = Data::ParseLocalIgnoreList(
 		u"42, 5000000001\n42\t0017"_q);
 	if (!users

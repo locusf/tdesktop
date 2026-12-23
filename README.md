@@ -13,6 +13,8 @@ Incoming messages from ignored users and direct replies to them are hidden
 when Telegram can identify the original sender. Your own messages and later
 replies to other participants stay visible. Remove an ID or choose **Stop
 ignoring locally** to restore the messages and replies.
+Chat-list unread counts and @ badges exclude these messages once their
+senders are known. Unloaded messages can still count until then.
 The list is stored locally for this account. It does not block or report
 anyone, delete messages, or change server-side unread counts.
 
